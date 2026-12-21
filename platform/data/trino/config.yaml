@@ -1,0 +1,53 @@
+# Trino server configuration, mounted at /etc/trino.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-config
+  labels: { app: trino, app.kubernetes.io/name: trino }
+data:
+  # Single node: the coordinator also runs the queries.
+  config.properties: |
+    coordinator=true
+    node-scheduler.include-coordinator=true
+    http-server.http.port=8080
+    discovery.uri=http://localhost:8080
+    query.max-memory=512MB
+    query.max-memory-per-node=256MB
+  node.properties: |
+    node.environment=demo
+    node.data-dir=/data/trino
+  # Heap must stay well under the container's memory limit (see deployment.yaml).
+  jvm.config: |
+    -server
+    -Xmx1G
+    -XX:+UseG1GC
+    -XX:G1HeapRegionSize=32M
+    -XX:+ExplicitGCInvokesConcurrent
+    -XX:+ExitOnOutOfMemoryError
+    -XX:-OmitStackTraceInFastThrow
+    -XX:ReservedCodeCacheSize=256M
+    -XX:PerMethodRecompilationCutoff=10000
+    -XX:PerBytecodeRecompilationCutoff=10000
+    -XX:+EnableDynamicAgentLoading
+    -Djdk.attach.allowAttachSelf=true
+    -Djdk.nio.maxCachedBufferSize=2000000
+    -Dfile.encoding=UTF-8
+  log.properties: |
+    io.trino=INFO
+---
+# Catalogs, mounted at /etc/trino/catalog.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-catalog
+  labels: { app: trino, app.kubernetes.io/name: trino }
+data:
+  # Built-in sample data: SELECT * FROM tpch.tiny.nation
+  tpch.properties: |
+    connector.name=tpch
+  # The events topic: SELECT _message FROM kafka.default.events LIMIT 10
+  kafka.properties: |
+    connector.name=kafka
+    kafka.nodes=kafka.data.svc.cluster.local:9092
+    kafka.table-names=events
+    kafka.hide-internal-columns=false

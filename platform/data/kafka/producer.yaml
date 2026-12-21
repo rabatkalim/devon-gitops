@@ -1,0 +1,38 @@
+# Writes one JSON event per second to the "events" topic, so Kafka and Trino have live data.
+# The topic is created on first write (auto.create.topics.enable).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: event-producer
+  labels: { app: event-producer, app.kubernetes.io/name: event-producer, app.kubernetes.io/component: producer }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: event-producer }
+  template:
+    metadata:
+      labels: { app: event-producer, app.kubernetes.io/name: event-producer, app.kubernetes.io/component: producer }
+    spec:
+      securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+      containers:
+        - name: producer
+          image: apache/kafka:4.4.0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -o pipefail
+              actions=(view click purchase signup logout)
+              i=0
+              while true; do
+                i=$((i + 1))
+                echo "{\"id\":$i,\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"user\":\"user-$((RANDOM % 50))\",\"action\":\"${actions[$((RANDOM % 5))]}\"}"
+                sleep 1
+              done | /opt/kafka/bin/kafka-console-producer.sh \
+                --bootstrap-server "$BOOTSTRAP" --topic events
+          env:
+            - { name: BOOTSTRAP, value: "kafka.data.svc.cluster.local:9092" }
+            - { name: KAFKA_HEAP_OPTS, value: "-Xmx96m" }
+          resources:
+            requests: { cpu: 20m, memory: 160Mi }
+            limits: { memory: 256Mi }
