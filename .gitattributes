@@ -1,2 +1,5 @@
-# Shell scripts must keep LF endings, even in a Windows checkout, or bash fails on them.
+# Keep LF endings even in a Windows checkout: bash fails on CRLF scripts, and CRLF
+# config files would put a stray \r into Trino's settings when rendered locally.
 *.sh text eol=lf
+*.properties text eol=lf
+*.config text eol=lf
