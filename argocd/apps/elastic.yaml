@@ -1,0 +1,24 @@
+# Elasticsearch, Kibana, Filebeat and the knowledge-base indexer in platform/elastic/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: elastic
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/rabatkalim/devon-gitops.git
+    targetRevision: main
+    path: platform/elastic
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: elastic
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
+      # On a fresh cluster the ECK CRDs may not be registered yet on the first attempt.
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }
