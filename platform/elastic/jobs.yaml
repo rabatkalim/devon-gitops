@@ -1,6 +1,7 @@
-# Two CronJobs that share the scripts in jobs/ (mounted from the devon-es-jobs ConfigMap):
+# CronJobs that share the scripts in jobs/ (mounted from the devon-es-jobs ConfigMap):
 #   knowledge-indexer  every 10 min: runbooks/ and postmortems from GitHub -> devon-knowledge
 #   anomaly-detector   every 5 min:  container logs in filebeat-* -> devon-anomalies
+#   storage-guard      every 5 min:  keeps Elasticsearch's disk use under DISK_BUDGET_MB
 # Run one now:  kubectl -n elastic create job --from=cronjob/<name> <name>-manual
 apiVersion: batch/v1
 kind: CronJob
@@ -79,6 +80,47 @@ spec:
               resources:
                 requests: { cpu: 50m, memory: 64Mi }
                 limits: { memory: 256Mi }
+              volumeMounts:
+                - { name: scripts, mountPath: /app }
+          volumes:
+            - name: scripts
+              configMap: { name: devon-es-jobs }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: storage-guard
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext: { runAsNonRoot: true, runAsUser: 65534 }
+          containers:
+            - name: job
+              image: python:3.13-slim
+              command: ["python", "/app/storage_guard.py"]
+              env:
+                - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+                - { name: ES_URL, value: "http://devon-es-http:9200" }
+                - { name: ES_USER, value: elastic }
+                - name: ES_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: devon-es-elastic-user, key: elastic }
+                # Total disk Elasticsearch may use; old container logs are deleted to fit.
+                - { name: DISK_BUDGET_MB, value: "1024" }
+                - { name: ROLLOVER_SIZE_MB, value: "100" }
+                - { name: MAX_AGE, value: "2d" }
+              resources:
+                requests: { cpu: 25m, memory: 32Mi }
+                limits: { memory: 128Mi }
               volumeMounts:
                 - { name: scripts, mountPath: /app }
           volumes:

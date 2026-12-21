@@ -13,3 +13,4 @@ configMapGenerator:
       - jobs/devon_es.py
       - jobs/index_knowledge.py
       - jobs/detect_anomalies.py
+      - jobs/storage_guard.py

@@ -31,7 +31,11 @@ Everything here runs on Elastic's free Basic license.
   postmortems from `devon-knowledge` in `knowledge`. A container needs 1h of history before it is judged.
   Thresholds are env vars in `platform/elastic/jobs.yaml`; the model is documented in
   `platform/elastic/jobs/detect_anomalies.py`.
-- **Run a job now:** `kubectl -n elastic create job --from=cronjob/<knowledge-indexer|anomaly-detector> manual-run`
+- **Disk budget: 1 GB in total.** minikube's hostPath volume doesn't enforce the PVC size, so the
+  `storage-guard` CronJob does: every 5 minutes it deletes the oldest container-log indices until
+  everything Elasticsearch stores fits in `DISK_BUDGET_MB`. Its ILM policy rolls logs over every 100 MB
+  and deletes them after 2 days regardless. Filebeat skips the Elastic stack's own logs.
+- **Run a job now:** `kubectl -n elastic create job --from=cronjob/<knowledge-indexer|anomaly-detector|storage-guard> manual-run`
 - **Kibana:** the detector creates data views `devon anomalies`, `devon knowledge base` and
   `container logs`, so all three are in Discover.
 - **Access:** `kubectl -n elastic port-forward svc/devon-kb-http 5601` for Kibana,

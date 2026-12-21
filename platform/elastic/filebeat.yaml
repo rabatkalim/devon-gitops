@@ -24,6 +24,12 @@ spec:
               matchers:
                 - logs_path:
                     logs_path: /var/log/containers/
+          # The Elastic stack's own logs: excluded by the detector, so don't spend disk on them.
+          - drop_event:
+              when:
+                or:
+                  - equals: { kubernetes.namespace: elastic }
+                  - equals: { kubernetes.namespace: elastic-system }
     processors:
       - add_host_metadata: {}
   daemonSet:
