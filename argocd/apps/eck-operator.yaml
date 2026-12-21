@@ -1,0 +1,24 @@
+# Elastic Cloud on Kubernetes operator, from Elastic's Helm chart.
+# Wave -1 so its CRDs exist before the elastic app's resources are applied.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: eck-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: default
+  source:
+    repoURL: https://helm.elastic.co
+    chart: eck-operator
+    targetRevision: 3.6.0
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: elastic-system
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
+      # ECK's CRDs are too large for client-side apply's last-applied annotation.
+      - ServerSideApply=true

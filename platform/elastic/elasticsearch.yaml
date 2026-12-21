@@ -1,0 +1,35 @@
+# Single-node Elasticsearch for the demo cluster.
+# Service: devon-es-http:9200 (plain HTTP inside the cluster).
+# Password for user "elastic": secret devon-es-elastic-user, key "elastic".
+apiVersion: elasticsearch.k8s.elastic.co/v1
+kind: Elasticsearch
+metadata:
+  name: devon
+spec:
+  version: 9.6.0
+  http:
+    tls:
+      # In-cluster demo only: lets the agent and indexer talk plain HTTP.
+      selfSignedCertificate: { disabled: true }
+  nodeSets:
+    - name: default
+      count: 1
+      config:
+        # Avoids needing vm.max_map_count=262144 on the minikube node.
+        node.store.allow_mmap: false
+      podTemplate:
+        spec:
+          containers:
+            - name: elasticsearch
+              # Heap is sized automatically from the limit (half of it).
+              resources:
+                requests: { cpu: 500m, memory: 2Gi }
+                limits: { memory: 2Gi }
+      volumeClaimTemplates:
+        - metadata:
+            name: elasticsearch-data
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: standard
+            resources:
+              requests: { storage: 10Gi }

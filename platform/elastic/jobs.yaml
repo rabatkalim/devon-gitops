@@ -1,0 +1,86 @@
+# Two CronJobs that share the scripts in jobs/ (mounted from the devon-es-jobs ConfigMap):
+#   knowledge-indexer  every 10 min: runbooks/ and postmortems from GitHub -> devon-knowledge
+#   anomaly-detector   every 5 min:  container logs in filebeat-* -> devon-anomalies
+# Run one now:  kubectl -n elastic create job --from=cronjob/<name> <name>-manual
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: knowledge-indexer
+spec:
+  schedule: "*/10 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext: { runAsNonRoot: true, runAsUser: 65534 }
+          containers:
+            - name: job
+              image: python:3.13-slim
+              command: ["python", "/app/index_knowledge.py"]
+              env:
+                - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+                - { name: ES_URL, value: "http://devon-es-http:9200" }
+                - { name: ES_USER, value: elastic }
+                - name: ES_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: devon-es-elastic-user, key: elastic }
+                - { name: REPO, value: rabatkalim/devon-gitops }
+                - { name: REF, value: main }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 128Mi }
+              volumeMounts:
+                - { name: scripts, mountPath: /app }
+          volumes:
+            - name: scripts
+              configMap: { name: devon-es-jobs }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: anomaly-detector
+spec:
+  # A minute after each 5-minute bucket closes, so late log lines have arrived.
+  schedule: "1-59/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext: { runAsNonRoot: true, runAsUser: 65534 }
+          containers:
+            - name: job
+              image: python:3.13-slim
+              command: ["python", "/app/detect_anomalies.py"]
+              env:
+                - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+                - { name: ES_URL, value: "http://devon-es-http:9200" }
+                - { name: KIBANA_URL, value: "http://devon-kb-http:5601" }
+                - { name: ES_USER, value: elastic }
+                - name: ES_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: devon-es-elastic-user, key: elastic }
+                # Tuning; see the docstring in jobs/detect_anomalies.py.
+                - { name: BUCKET_MINUTES, value: "5" }
+                - { name: BASELINE_HOURS, value: "24" }
+                - { name: Z_THRESHOLD, value: "3.5" }
+                - { name: MIN_ERRORS, value: "5" }
+                - { name: EXCLUDE_NAMESPACES, value: "elastic,elastic-system" }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 256Mi }
+              volumeMounts:
+                - { name: scripts, mountPath: /app }
+          volumes:
+            - name: scripts
+              configMap: { name: devon-es-jobs }

@@ -1,0 +1,19 @@
+# Kibana UI. Service: devon-kb-http:5601 (plain HTTP inside the cluster).
+apiVersion: kibana.k8s.elastic.co/v1
+kind: Kibana
+metadata:
+  name: devon
+spec:
+  version: 9.6.0
+  count: 1
+  elasticsearchRef: { name: devon }
+  http:
+    tls:
+      selfSignedCertificate: { disabled: true }
+  podTemplate:
+    spec:
+      containers:
+        - name: kibana
+          resources:
+            requests: { cpu: 250m, memory: 1Gi }
+            limits: { memory: 1Gi }
