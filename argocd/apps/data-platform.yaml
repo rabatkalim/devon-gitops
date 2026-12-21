@@ -1,0 +1,18 @@
+# Kafka and Trino in platform/data/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: data-platform
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/rabatkalim/devon-gitops.git
+    targetRevision: main
+    path: platform/data
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: data
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

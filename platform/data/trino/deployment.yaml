@@ -1,0 +1,43 @@
+# Single-node Trino. UI and API on trino.data.svc.cluster.local:8080.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trino
+  labels: { app: trino, app.kubernetes.io/name: trino, app.kubernetes.io/component: coordinator }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: trino }
+  template:
+    metadata:
+      labels: { app: trino, app.kubernetes.io/name: trino, app.kubernetes.io/component: coordinator }
+    spec:
+      containers:
+        - name: trino
+          image: trinodb/trino:484
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { containerPort: 8080, name: http }
+          # Limit covers the 1G heap plus code cache, metaspace and thread stacks.
+          resources: { requests: { cpu: 250m, memory: 1536Mi }, limits: { memory: 2Gi } }
+          readinessProbe:
+            httpGet: { path: /v1/info, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /v1/info, port: http }
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            failureThreshold: 6
+          volumeMounts:
+            - { name: config, mountPath: /etc/trino }
+            - { name: catalog, mountPath: /etc/trino/catalog }
+            - { name: data, mountPath: /data/trino }
+      volumes:
+        - name: config
+          configMap: { name: trino-config }
+        - name: catalog
+          configMap: { name: trino-catalog }
+        - name: data
+          emptyDir: {}
