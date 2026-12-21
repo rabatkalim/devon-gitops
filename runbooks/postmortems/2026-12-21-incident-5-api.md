@@ -1,34 +1,37 @@
 # Postmortem: incident #5 (api)
 
 ## Summary
-api in `demo` was unhealthy for 428s. The recent commit ad81d46 reduced the API container memory request to 64Mi and limit to 96Mi, which is below the observed peak usage (~114Mi). This caused OOMKilled, leading to CrashLoopBackOff and readiness probe failures.
+api in `demo` was unhealthy for 327s. The recent commit ea802c7 reduced the API container memory request to 64Mi and limit to 96Mi, which is below the observed peak usage (~122Mi), causing OOMKilled and subsequent CrashLoopBackOff and readiness probe failures.
 
 ## Timeline (UTC)
-- 2026-12-21 09:03:47 UTC  **DETECTED**: api: Unhealthy: Readiness probe failed: Get "http://10.244.0.25:8080/healthz": dial tcp 10.244.0.25:8080: connect: connection refused
-- 2026-12-21 09:04:17 UTC  **TRIAGED**: still failing after 30s
-- 2026-12-21 09:04:17 UTC  **INVESTIGATING**
-- 2026-12-21 09:04:28 UTC  **FIX_PROPOSED**: api: restore memory resources to prevent OOMKilled
-- 2026-12-21 09:04:32 UTC  **AWAITING_APPROVAL**: PR #2 opened
-- 2026-12-21 09:07:11 UTC  **APPLYING**: merging PR #2
-- 2026-12-21 09:07:40 UTC  **VERIFYING**: ArgoCD synced 591d661d; watching for 180s
-- 2026-12-21 09:10:56 UTC  **RESOLVED**: rollout complete and no symptoms for 180s. Time to resolve: 428s
+- 2026-12-21 12:02:18 UTC  **DETECTED**: api: Unhealthy: Readiness probe failed: Get "http://10.244.0.30:8080/healthz": dial tcp 10.244.0.30:8080: connect: connection refused
+- 2026-12-21 12:02:48 UTC  **TRIAGED**: still failing after 30s
+- 2026-12-21 12:02:48 UTC  **INVESTIGATING**
+- 2026-12-21 12:05:27 UTC  **FIX_PROPOSED**: Increase API memory resources to prevent OOM
+- 2026-12-21 12:05:31 UTC  **AWAITING_APPROVAL**: PR #10 opened
+- 2026-12-21 12:05:58 UTC  **APPLYING**: merging PR #10
+- 2026-12-21 12:06:18 UTC  **VERIFYING**: ArgoCD synced 8cb269cb; watching for 60s
+- 2026-12-21 12:07:45 UTC  **RESOLVED**: rollout complete and no symptoms for 60s. Time to resolve: 327s
 
 ## Root cause
-The recent commit ad81d46 reduced the API container memory request to 64Mi and limit to 96Mi, which is below the observed peak usage (~114Mi). This caused OOMKilled, leading to CrashLoopBackOff and readiness probe failures.
+The recent commit ea802c7 reduced the API container memory request to 64Mi and limit to 96Mi, which is below the observed peak usage (~122Mi), causing OOMKilled and subsequent CrashLoopBackOff and readiness probe failures.
 
-Caused by commit `ad81d46`: tightened memory requests to 64Mi and limits to 96Mi in apps/api/deployment.yaml
+Caused by commit `ea802c7`: tighten memory to free node capacity – lowered requests to 64Mi and limits to 96Mi
 
 Evidence:
-- OOMKilled event on pod api-7b5797cc4-286gn (container api)
-- Readiness probe failed: connection refused
-- Peak memory usage in last hour: 119148544 bytes (~114Mi)
-- Commit ad81d46 changed resources.requests.memory from 128Mi to 64Mi and limits.memory from 512Mi to 96Mi
+- Pod api-7b5797cc4-t4njs status CrashLoopBackOff with OOMKilled (restartCount=1)
+- Peak memory in last hour for container api: 122236928 bytes (~116Mi)
+- Commit ea802c7 diff shows resources.requests memory changed from 128Mi to 64Mi and limits from 512Mi to 96Mi
 
 ## Fix
-api: restore memory resources to prevent OOMKilled (https://github.com/rabatkalim/devon-gitops/pull/2), approved by ranigiterman, merged as `591d661d`. Revert the memory request and limit changes introduced in commit ad81d46. Set requests to 128Mi and limits to 512Mi, which matches the previous safe configuration and provides enough headroom for observed usage.
+Increase API memory resources to prevent OOM (https://github.com/rabatkalim/devon-gitops/pull/10), approved by ranigiterman, merged as `8cb269cb`. Raise API container memory request to 128Mi and limit to 256Mi, restoring sufficient resources for peak usage and fixing CrashLoopBackOff.
+
+**Complexity** · Moderate · A previous attempt needed correction.
+
+**Model confidence** · Diagnosis 0.93 · Fix 0.85
 
 ## Detection
-Detectors: sweep, watch. First signals: api: Unhealthy: Readiness probe failed: Get "http://10.244.0.25:8080/healthz": dial tcp 10.244.0.25:8080: connect: connection refused; api: BackOff: Back-off restarting failed container api in pod api-7b5797cc4-286gn_demo(b955895a-21a8-432d-8600-f2b5355c49ab); api: container api was OOMKilled 1s ago
+Detectors: sweep, watch. First signals: api: Unhealthy: Readiness probe failed: Get "http://10.244.0.30:8080/healthz": dial tcp 10.244.0.30:8080: connect: connection refused; api: container api was OOMKilled 0s ago; api: BackOff: Back-off restarting failed container api in pod api-7b5797cc4-t4njs_demo(1592afae-cef6-4f17-8c36-171eb042ba69)
 
 ## Prevention
 - Review changes of class `resources` carefully; this one passed review and broke api.
