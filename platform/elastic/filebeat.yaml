@@ -15,7 +15,9 @@ spec:
         paths: [/var/log/containers/*.log]
         prospector.scanner.symlinks: true
         parsers:
-          - container: ~
+          # Needs a non-empty value: the API server drops a null ("container: ~"),
+          # which reaches Filebeat as an unnamed parser and stops it from starting.
+          - container: { stream: all }
         processors:
           - add_kubernetes_metadata:
               host: ${NODE_NAME}
