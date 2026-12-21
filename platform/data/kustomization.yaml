@@ -8,6 +8,18 @@ resources:
   - kafka/statefulset.yaml
   - kafka/service.yaml
   - kafka/producer.yaml
-  - trino/config.yaml
   - trino/deployment.yaml
   - trino/service.yaml
+# Trino reads its config only at startup. Generated ConfigMaps get a content hash in
+# their name, so any change to these files rolls out a new Trino pod.
+configMapGenerator:
+  - name: trino-config
+    files:
+      - trino/etc/config.properties
+      - trino/etc/node.properties
+      - trino/etc/jvm.config
+      - trino/etc/log.properties
+  - name: trino-catalog
+    files:
+      - trino/catalog/tpch.properties
+      - trino/catalog/kafka.properties
