@@ -4,4 +4,4 @@ metadata:
   name: redis
 spec:
   selector: { app: redis }
-  ports: [{ port: 6379, targetPort: redis-tcp, name: redis }]
+  ports: [{ port: 6379, targetPort: redis, name: redis }]
