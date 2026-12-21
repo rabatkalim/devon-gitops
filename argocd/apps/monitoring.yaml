@@ -1,0 +1,62 @@
+# Prometheus Operator, Prometheus, Alertmanager, Grafana, kube-state-metrics and node-exporter.
+# Wave -1 so the PodMonitor and PrometheusRule CRDs exist before apps/monitoring is synced.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 96.9.1
+    helm:
+      valuesObject:
+        # Pick up every PodMonitor, ServiceMonitor and PrometheusRule in the cluster
+        # (apps/monitoring has no Helm release label).
+        prometheus:
+          prometheusSpec:
+            podMonitorSelectorNilUsesHelmValues: false
+            serviceMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            probeSelectorNilUsesHelmValues: false
+            # Disk: keep at most 1 GB or 2 days, whichever comes first.
+            retention: 2d
+            retentionSize: 1GB
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: standard
+                  accessModes: [ReadWriteOnce]
+                  resources:
+                    requests: { storage: 2Gi }
+            resources:
+              requests: { cpu: 200m, memory: 512Mi }
+              limits: { memory: 1Gi }
+        alertmanager:
+          alertmanagerSpec:
+            resources:
+              requests: { cpu: 10m, memory: 32Mi }
+              limits: { memory: 128Mi }
+        grafana:
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+        # minikube does not expose these control-plane endpoints to scraping;
+        # left on, they only produce down targets and firing alerts.
+        kubeEtcd: { enabled: false }
+        kubeControllerManager: { enabled: false }
+        kubeScheduler: { enabled: false }
+        kubeProxy: { enabled: false }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
+      # The operator's CRDs are too large for client-side apply's last-applied annotation.
+      - ServerSideApply=true

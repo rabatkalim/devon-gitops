@@ -9,11 +9,22 @@ Desired state for the devon demo cluster. ArgoCD syncs `apps/` into the cluster.
 | `argocd/root.yaml` | `root` | App of apps: manages every Application in `argocd/apps/`. |
 | `apps/` | `devon-apps` | Demo workloads, namespace `demo`. |
 | Helm `eck-operator` 3.6.0 | `eck-operator` | Elastic operator, namespace `elastic-system`. |
+| Helm `kube-prometheus-stack` 96.9.1 | `monitoring` | Prometheus Operator, Prometheus, Alertmanager, Grafana, kube-state-metrics, node-exporter, namespace `monitoring`. |
 | `platform/elastic/` | `elastic` | Elasticsearch, Kibana, Filebeat, knowledge indexer, anomaly detector, namespace `elastic`. |
 
 Bootstrap a new cluster once: install Argo CD, then `kubectl apply -n argocd -f argocd/root.yaml`.
-Argo CD's `argocd-cm` excludes the `monitoring.coreos.com` group (PodMonitor, PrometheusRule)
-until the Prometheus Operator is installed; that setting lives in the cluster, not here.
+
+## Prometheus
+
+- Prometheus picks up every PodMonitor, ServiceMonitor and PrometheusRule in the cluster, including
+  `apps/monitoring` (the demo app metrics and the `DemoHighErrorRate` / `DemoMemoryNearLimit` alerts).
+  kube-state-metrics and kubelet/cAdvisor supply `container_memory_working_set_bytes`,
+  `kube_pod_container_resource_limits` and `kubelet_volume_stats_used_bytes`, which the alerts and runbooks use.
+- **Disk:** at most 1 GB or 2 days of data (`retentionSize` / `retention`).
+- minikube's etcd, controller-manager, scheduler and kube-proxy aren't scraped: minikube doesn't expose them.
+- **Access:** `kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090` for Prometheus,
+  `svc/monitoring-grafana 3000:80` for Grafana. Grafana user `admin`, password:
+  `kubectl -n monitoring get secret monitoring-grafana -o jsonpath='{.data.admin-password}' | base64 -d`
 
 ## Elasticsearch
 
